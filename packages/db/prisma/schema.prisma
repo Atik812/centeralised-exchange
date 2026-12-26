@@ -1,0 +1,105 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id       String @id @default(uuid())
+  email    String @unique
+  username String
+  password String
+
+  orders Order[]
+
+  makerFills Fill[] @relation("Maker")
+  takerFills Fill[] @relation("Taker")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum OrderSide {
+  BUY
+  SELL
+}
+
+enum OrderType {
+  LIMIT
+  MARKET
+}
+
+enum OrderStatus {
+  OPEN
+  PARTIALLY_FILLED
+  FILLED
+  CANCELLED
+  REJECTED
+}
+
+enum OrderMarket {
+  BTC_USDT
+  ETH_USDT
+  SOL_USDT
+}
+
+model Order {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  market OrderMarket
+  side   OrderSide
+  type   OrderType   @default(LIMIT)
+  status OrderStatus @default(OPEN)
+
+  price          BigInt?
+  quantity       BigInt
+  filledQuantity BigInt   @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  makerFills Fill[] @relation("MakerOrder")
+  takerFills Fill[] @relation("TakerOrder")
+
+  @@index([userId])
+  @@index([market, status])
+}
+
+model Fill {
+  id String @id @default(uuid())
+
+  market    OrderMarket
+  price     BigInt
+  quantity  BigInt
+  takerSide OrderSide
+
+  makerId String
+  takerId String
+
+  makerOrderId String
+  takerOrderId String
+
+  maker User @relation("Maker", fields: [makerId], references: [id])
+  taker User @relation("Taker", fields: [takerId], references: [id])
+
+  makerOrder Order @relation("MakerOrder", fields: [makerOrderId], references: [id])
+  takerOrder Order @relation("TakerOrder", fields: [takerOrderId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([makerId, createdAt])
+  @@index([takerId, createdAt])
+  @@index([market, createdAt])
+  @@index([makerOrderId])
+  @@index([takerOrderId])
+}

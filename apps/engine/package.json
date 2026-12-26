@@ -1,0 +1,14 @@
+{
+  "name": "@repo/engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch index.ts"
+  },
+  "dependencies": {
+    "@repo/common": "workspace:*"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
