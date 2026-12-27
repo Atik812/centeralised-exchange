@@ -1,20 +1,29 @@
-import {
-    OrderSide,
-    OrderStatus,
-    type Order
-} from "@repo/common";
+import express from "express";
+import cors from "cors";
+import "dotenv/config";
 
-const order: Order = {
-    orderId: crypto.randomUUID(),
-    userId: "atik",
-    symbol: "BTC_USDT",
-    side: OrderSide.BUY,
-    price: 100,
-    quantity: 20,
-    filled: 0,
-    status: OrderStatus.OPEN,
-    createdAt: Date.now()
-};
+import marketRouter from "./routes/market";
+import orderRouter from "./routes/order";
+import balanceRouter from "./routes/balance";
+import depthRouter from "./routes/depth";
+import fiilsRouter from "./routes/fills";
+import tradesRouter from "./routes/trades";
+import klinesRouter from "./routes/klines";
 
-console.log("HTTP Backend");
-console.log(order);
+const app = express();
+
+app.use(express.json());
+app.use(cors());
+
+app.use("/api/v1", marketRouter);
+app.use("/api/v1", orderRouter);
+app.use("/api/v1",balanceRouter)
+app.use("/api/v1",depthRouter)
+app.use("/api/v1",fiilsRouter)
+app.use("/api/v1",tradesRouter)
+app.use("/api/v1",klinesRouter)
+
+
+app.listen(4000, "127.0.0.1", () => {
+    console.log("HTTP server running on port 4000");
+});
