@@ -1,10 +1,16 @@
 {
-  "name": "db",
-  "module": "index.ts",
-  "type": "module",
+  "name": "@repo/db",
+  "version": "1.0.0",
   "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
   "scripts": {
-    "typecheck": "bun check"
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:studio": "prisma studio",
+    "db:validate": "prisma validate"
   },
   "devDependencies": {
     "@types/bun": "latest",

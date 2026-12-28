@@ -13,12 +13,12 @@ datasource db {
 }
 
 model User {
-  id       String @id @default(uuid())
-  email    String @unique
+  id       String    @id @default(uuid())
+  email    String    @unique
   username String
   password String
-
-  orders Order[]
+  balances Balance[]
+  orders   Order[]
 
   makerFills Fill[] @relation("Maker")
   takerFills Fill[] @relation("Taker")
@@ -102,4 +102,28 @@ model Fill {
   @@index([market, createdAt])
   @@index([makerOrderId])
   @@index([takerOrderId])
+}
+
+enum Asset {
+  BTC
+  ETH
+  SOL
+  USDT
+}
+
+model Balance {
+  id String @id @default(uuid())
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  asset Asset
+
+  available BigInt @default(0)
+  locked    BigInt @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, asset])
 }

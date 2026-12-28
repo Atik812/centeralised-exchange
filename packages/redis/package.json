@@ -1,8 +1,11 @@
 {
-  "name": "redis",
-  "module": "index.ts",
-  "type": "module",
+  "name": "@repo/redis",
+  "version": "1.0.0",
   "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
   "scripts": {
     "typecheck": "bun check"
   },
@@ -11,5 +14,9 @@
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "dependencies": {
+    "@repo/common": "workspace:*",
+    "redis": "^6.4.0"
   }
 }
