@@ -6,7 +6,9 @@
     "dev": "bun --watch index.ts"
   },
   "dependencies": {
-    "@repo/common": "workspace:*"
+    "@repo/common": "workspace:*",
+    "@repo/redis": "workspace:*"
+    
   },
   "peerDependencies": {
     "typescript": "^7"

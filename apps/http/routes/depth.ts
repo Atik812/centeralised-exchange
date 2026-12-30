@@ -1,12 +1,17 @@
 import { Router } from "express";
-import{getDepthSchema} from "@repo/common"
+import {
+    getDepthSchema,
+    EngineMessageType,
+    ORDER_ENGINE_STREAM_CONFIGS,
+    type GetDepthMessage
+} from "@repo/common";
+
+import { RedisManager } from "@repo/redis";
 
 const depthRouter = Router();
+const redisManager = RedisManager.getInstance();
 
-depthRouter.get("/depth",(req,res)=>{
-    // console.log("Depth route reached");
-    // console.log("Query:", req.query);
-    // console.log("URL:", req.originalUrl);
+depthRouter.get("/depth",async(req,res)=>{
 
     const result = getDepthSchema.safeParse(req.query);
 
@@ -19,18 +24,52 @@ depthRouter.get("/depth",(req,res)=>{
             })
     }
     const {limit , market} = result.data
-    const message = {
-        type:"get_depth",
+    const message:GetDepthMessage = {
+        type:EngineMessageType.GET_DEPTH,
         clientId:crypto.randomUUID(),
         data:{
             limit,
             market
         }
     }
-    return res.status(200).json({
-        success:true,
-        data:message
+    try {
+        const response = await redisManager.waitForData(ORDER_ENGINE_STREAM_CONFIGS.stream,message)
+
+        if(!response.ok){
+            return res.status(400).json({
+                success:false,
+                error:response.error
+            })
+        }
+
+        return res.status(200).json({
+            success:true,
+            data:response.data
+        })
+
+    } catch (error) {
+        console.error("Get depth error:", error);
+
+    if (
+        error instanceof Error &&
+        error.message === "Engine response timeout"
+    ) {
+        return res.status(504).json({
+            success: false,
+            error: "Engine response timeout",
+            
+        });
+    }
+    return res.status(503).json({
+        success: false,
+        error: "Engine communication failed",
+        
     })
+    }
+    // return res.status(200).json({
+    //     success:true,
+    //     data:message
+    // })
 })
 
 export default depthRouter;

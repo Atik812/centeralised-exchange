@@ -1,11 +1,23 @@
 import { Router } from "express"
-import { createOrderSchema,OrderType,parseQuantity,parsePrice, cancelOrderSchema } from "@repo/common";
-import {getOrdersSchema , getOrderSchema} from "@repo/common"
+import {
+    createOrderSchema,
+    cancelOrderSchema,
+    getOrdersSchema,
+    getOrderSchema,
+    OrderType,
+    parsePrice,
+    parseQuantity,
+    EngineMessageType,
+    ORDER_ENGINE_STREAM_CONFIGS,
+    type CreateOrderMessage
+} from "@repo/common";
+import { RedisManager } from "@repo/redis";
 
 
 const orderRouter = Router()
+const redisManager = RedisManager.getInstance();
 
-orderRouter.get("/orders",(req,res)=>{
+orderRouter.get("/orders",async(req,res)=>{
     const result = getOrdersSchema.safeParse(req.query);
     if(!result.success){
         return res.status(400).json({
@@ -52,7 +64,7 @@ orderRouter.get("/order/:orderId",(req,res)=>{
 })
 
 
-orderRouter.post("/order" , (req,res)=>{
+orderRouter.post("/order" ,async (req,res)=>{
     const result = createOrderSchema.safeParse(req.body)
     if(!result.success){
         return res.status(400).json({
@@ -74,24 +86,52 @@ orderRouter.post("/order" , (req,res)=>{
         quantity:parseQuantity(data.quantity).toString()
 
     }
-    const message ={
-        type:"create_order",
+    const message:CreateOrderMessage ={
+        type:EngineMessageType.CREATE_ORDER,
         clientId,
         data:order
     }
     console.log("Engine Message:", message);
 
-    // Redis integration will be added here
+    try {
+        const response = await redisManager.waitForData(ORDER_ENGINE_STREAM_CONFIGS.stream,message);
+        if(!response.ok){
+            return res.status(400).json({
+            success:false,
+            error:response.error
+        })
+        }
+        return res.status(200).json({
+            success:true,
+            data: response.data
+        })
 
-    return res.status(200).json({
-        success: true,
-        message: "Order validated successfully",
-        data: message
-    });
+    } catch (error) {
+        console.error("Create order error:", error);
+
+    if (
+        error instanceof Error &&
+        error.message === "Engine response timeout"
+    ) {
+        return res.status(504).json({
+            success: false,
+            error: "Engine response timeout",
+            orderId
+        });
+    }
+    return res.status(503).json({
+        success: false,
+        error: "Engine communication failed",
+        orderId
+    })
+    }
+    
+
+    
 
 })
 
-orderRouter.delete("/order/:orderId", (req, res) => {
+orderRouter.delete("/order/:orderId", async(req, res) => {
 
     const result = cancelOrderSchema.safeParse(req.params);
 
@@ -107,19 +147,47 @@ orderRouter.delete("/order/:orderId", (req, res) => {
     const clientId = crypto.randomUUID();
 
     const message = {
-        type: "cancel_order",
+        type: EngineMessageType.CANCEL_ORDER,
         clientId,
         data: {
             orderId,
             userId: "test-case1"
         }
     };
+    try {
+        const response = await redisManager.waitForData(ORDER_ENGINE_STREAM_CONFIGS.stream,message)
+        if(!response.ok){
+            return res.status(400).json({
+            success:false,
+            error:response.error
+        })
+        }
+        return res.status(200).json({
+            success:true,
+            data:response.data
+        })
 
-    return res.status(200).json({
-        success: true,
-        message: "Cancellation request validated successfully",
-        data: message
-    });
+    } catch (error) {
+         console.error("Cancel order error:", error);
+
+    if (
+        error instanceof Error &&
+        error.message === "Engine response timeout"
+    ) {
+        return res.status(504).json({
+            success: false,
+            error: "Engine response timeout",
+            orderId
+        });
+    }
+    return res.status(503).json({
+        success: false,
+        error: "Engine communication failed",
+        orderId
+    })
+    }
+
+   
 });
 
 export default orderRouter;

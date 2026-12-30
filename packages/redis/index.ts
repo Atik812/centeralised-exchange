@@ -213,20 +213,19 @@ export class RedisManager {
     const response = await this.streamReader.xReadGroup(groupName,consumerName,{key:streamName, id:">"},{COUNT:1,BLOCK:5000})
     // Check whether the response exists
     if(!response) return null
-    // Extract the first message entry
+
         
         const streams = response.find((items)=> items.name === streamName)
         const entry = streams?.messages[0]
-        // Check whether entry exists
+       
         if (!entry) return null;
 
-        // Extract the stream ID
+      
         const id = entry.id
 
-        // Convert the JSON string into an object
         const data = JSON.parse(entry.message.data)
 
-        // Return both
+  
         return {
             id,
             data
@@ -235,9 +234,7 @@ export class RedisManager {
     public async acknowledgeMessage(streamName: string,groupName: string,messageId: string): Promise<number> {
         const ackmessages = await this.client.xAck(streamName,groupName,messageId);
         return ackmessages
-    // Acknowledge the message using xAck()
 
-    // Return the number of acknowledged messages
     }
     public async getPendingMessages(streamName: string,groupName: string) {
         const pendingsummary = await this.client.xPending(streamName,groupName)
