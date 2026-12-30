@@ -1,18 +1,11 @@
-import { resolve } from "bun";
+
 import { createClient } from "redis";
-
-// export const redisClient = createClient({
-//     url: process.env.REDIS_URL ?? "redis://127.0.0.1:6379"
-// });
-
-// redisClient.on("error", (error) => {
-//     console.error("Redis Client Error:", error);
-// });
-
-// await redisClient.connect();
-
-// console.log("Redis connected successfully");
-
+import type {EngineRequest,EngineResponse} from "@repo/common";
+type PendingRequest = {
+    resolve: (response: EngineResponse) => void;
+    reject: (error: Error) => void;
+    timeout: ReturnType<typeof setTimeout>;
+};
 
 
 export class RedisManager {
@@ -22,6 +15,8 @@ export class RedisManager {
     private client;
     private publisher;
     private subscriber;
+    private streamReader;
+    private pendingRequests = new Map<string, PendingRequest>();
 
     // 1. Create Redis clients
     private constructor() {
@@ -33,6 +28,7 @@ export class RedisManager {
 
         this.publisher = this.client.duplicate();
         this.subscriber = this.client.duplicate();
+        this.streamReader = this.client.duplicate();
 
         // Handle Redis errors
         this.client.on("error", (error) => {
@@ -46,6 +42,9 @@ export class RedisManager {
         this.subscriber.on("error", (error) => {
             console.error("Redis Subscriber Error:", error);
         });
+        this.streamReader.on("error", (error) => {
+            console.error("Redis Stream Reader Error:", error);
+        });
     }
 
     // 2. Singleton pattern
@@ -58,12 +57,13 @@ export class RedisManager {
     }
 
     // 3. Connect all Redis clients
-    public async connect() {
-        await Promise.all([
-            this.client.connect(),
-            this.publisher.connect(),
-            this.subscriber.connect()
-        ]);
+    public async connect(): Promise<void> {
+    await Promise.all([
+        this.client.connect(),
+        this.publisher.connect(),
+        this.subscriber.connect(),
+        this.streamReader.connect()
+    ]);
 
         console.log("All Redis clients connected");
     }
@@ -98,57 +98,103 @@ export class RedisManager {
     })
     
     }
-    public async waitForData(queueName: string,message: {clientId: string;type: string;data: object;}): Promise<object> {
+    public async waitForData(streamName: string,message: EngineRequest): Promise<EngineResponse> {
 
-    const channel = `response:${message.clientId}`;
-        //error in this code it is syncronous and sentoque can execute first                           const timeout = setTimeout(() => {
-//                 this.subscriber.unsubscribe(channel);
-//                 reject(new Error("Engine response timeout"));
-//             }, 5000);
+    return new Promise<EngineResponse>((resolve, reject) => {
 
-//             this.subscriber.subscribe(channel, (response) => {
-//                 clearTimeout(timeout);
-//                 this.subscriber.unsubscribe(channel)
-//                 resolve(JSON.parse(response));
-//             }).catch(reject);
+        const timeout = setTimeout(() => {
+            // this.pendingRequests.get(message.clientId)
+            if(this.pendingRequests.has(message.clientId)){
+                this.pendingRequests.delete(message.clientId);
+                reject(new Error("Engine response timeout"))
+            } 
+            
+        }, 5000);
+        this.pendingRequests.set(message.clientId, {
+            resolve,
+            reject,
+            timeout
+        });
+        this.addToStream(streamName, message).catch((error) => {
+           clearTimeout(timeout) 
+           this.pendingRequests.delete(message.clientId)
+           reject(error)
+        });
 
-//             //this.sendToQueue(queueName, message).catch(reject)
-    return new Promise<Object>((resolve,reject)=>{
-        const timeout = setTimeout(()=>{
-            reject(new Error("Engine response timeout"))
-        },5000)
-        const start = async () => {
-            try {
-                await this.subscriber.subscribe(channel,(response)=>{
-                    try {
-                        const data = JSON.parse(response)
-                        clearTimeout(timeout);
-                        resolve(data)
-                    } catch (error) {
-                        reject(error)
-                    }
-                })
-                await this.sendToQueue(queueName,message)
-            } catch (error) {
-                reject(error)
-            }
-        }
-        void start()
-    }).finally(async () => {
-        await this.subscriber.unsubscribe(channel)
-    })
-    
+        });
     }
+    private handleEngineResponse(response: EngineResponse): void {
+        const pending = this.pendingRequests.get(response.clientId)
+
+        if(!pending) return;
+        clearTimeout(pending.timeout)
+        this.pendingRequests.delete(response.clientId)
+        pending.resolve(response)
+
+    }
+    public async startResponseListener(streamName:string , groupName:string , consumerName:string): Promise<void> {
+            await this.createConsumerGroup(streamName,groupName);
+            console.log("Listening for engine responses...");
+            while(true){
+                try {
+                    const response = await this.readFromStream(streamName,groupName,consumerName);
+                    
+                    if(!response) continue;
+                    this.handleEngineResponse(response.data)
+                    await this.acknowledgeMessage(streamName,groupName,response.id)
+
+                } catch (error) {
+                    console.error("Response listener error:", error);
+                    await Bun.sleep(1000)
+                }
+            }
+    }
+//   we are using stream method now   public async waitForData(queueName: string,message: {clientId: string;type: string;data: object;}): Promise<object> {
+
+//     const channel = `response:${message.clientId}`;
+//         //error in this code it is syncronous and sentoque can execute first                           const timeout = setTimeout(() => {
+// //                 this.subscriber.unsubscribe(channel);
+// //                 reject(new Error("Engine response timeout"));
+// //             }, 5000);
+
+// //             this.subscriber.subscribe(channel, (response) => {
+// //                 clearTimeout(timeout);
+// //                 this.subscriber.unsubscribe(channel)
+// //                 resolve(JSON.parse(response));
+// //             }).catch(reject);
+
+// //             //this.sendToQueue(queueName, message).catch(reject)
+//     return new Promise<Object>((resolve,reject)=>{
+//         const timeout = setTimeout(()=>{
+//             reject(new Error("Engine response timeout"))
+//         },5000)
+//         const start = async () => {
+//             try {
+//                 await this.subscriber.subscribe(channel,(response)=>{
+//                     try {
+//                         const data = JSON.parse(response)
+//                         clearTimeout(timeout);
+//                         resolve(data)
+//                     } catch (error) {
+//                         reject(error)
+//                     }
+//                 })
+//                 await this.sendToQueue(queueName,message)
+//             } catch (error) {
+//                 reject(error)
+//             }
+//         }
+//         void start()
+//     }).finally(async () => {
+//         await this.subscriber.unsubscribe(channel)
+//     })
+    
+//     }
     public async addToStream(streamName: string,message: object): Promise<string> {
 
     // Add the message using xAdd()
         const streamID = await this.client.xAdd(streamName,"*",{data:JSON.stringify(message)})
         return streamID
-    // Let Redis generate the stream ID
-
-    // Store the serialized message inside the data field
-
-    // Return the generated stream ID
     }
     public async createConsumerGroup(streamName: string,groupName: string): Promise<void> {
        try {
@@ -164,7 +210,7 @@ export class RedisManager {
     }
     public async readFromStream(streamName: string,groupName: string,consumerName: string) {
     // Read messages using xReadGroup()
-    const response = await this.client.xReadGroup(groupName,consumerName,{key:streamName, id:">"},{COUNT:1,BLOCK:5000})
+    const response = await this.streamReader.xReadGroup(groupName,consumerName,{key:streamName, id:">"},{COUNT:1,BLOCK:5000})
     // Check whether the response exists
     if(!response) return null
     // Extract the first message entry

@@ -7,6 +7,7 @@
   },
   "dependencies": {
     "@repo/common": "workspace:*",
+    "@repo/redis": "workspace:*",
     "@repo/db": "workspace:*",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

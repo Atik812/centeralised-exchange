@@ -1,7 +1,8 @@
 import express from "express";
 import cors from "cors";
 import "dotenv/config";
-
+import { RedisManager } from "@repo/redis";
+import { ENGINE_EVENT_STREAM_CONFIGS } from "@repo/common";
 import marketRouter from "./routes/market";
 import orderRouter from "./routes/order";
 import balanceRouter from "./routes/balance";
@@ -23,6 +24,15 @@ app.use("/api/v1",fiilsRouter)
 app.use("/api/v1",tradesRouter)
 app.use("/api/v1",klinesRouter)
 
+const redisManager = RedisManager.getInstance();
+
+await redisManager.connect();
+
+void redisManager.startResponseListener(
+    ENGINE_EVENT_STREAM_CONFIGS.stream,
+    ENGINE_EVENT_STREAM_CONFIGS.httpGroup,
+    "http-1"
+).catch(console.error);
 
 app.listen(4000, "127.0.0.1", () => {
     console.log("HTTP server running on port 4000");
