@@ -6,10 +6,22 @@ export enum EngineMessageType {
     GET_DEPTH = "get_depth",
     GET_USER_BALANCE = "get_user_balance",
     GET_OPEN_ORDERS = "get_open_orders",
-    GET_TRADES = "get_trades"
+    GET_TRADES = "get_trades",
+    GET_ORDER = "get_order",
+    DEPOSIT = "deposit",
 }
 
-
+export type DepositMessage = {
+    type: EngineMessageType.DEPOSIT;
+    clientId: string;
+    data: {
+        depositId:string,
+        userId:string,
+        asset:string,
+        amount:string
+        
+    };
+};
 
 export type CreateOrderMessage = {
     type: EngineMessageType.CREATE_ORDER;
@@ -39,6 +51,14 @@ export type GetDepthMessage = {
         market:OrderMarket;
         limit: number;
     }
+};
+export type GetOrderMessage = {
+    type: EngineMessageType.GET_ORDER;
+    clientId: string;
+    data: {
+        orderId: string;
+        userId: string;
+    };
 };
 export type GetUserBalanceMessage = {
     type:EngineMessageType.GET_USER_BALANCE;
@@ -76,6 +96,8 @@ export type EngineRequest =
     | GetDepthMessage
     | GetUserBalanceMessage
     | GetOpenOrdersMessage
+    | GetOrderMessage
+    | DepositMessage
     | GetTradesMessage;
 
 export type CreateOrderResponse = {
@@ -150,6 +172,16 @@ export type GetTradesResponse = {
         trades:PublicTrade[]
     };
 };
+export type DepositResponse = {
+    clientId: string;
+    ok: true;
+    data: {
+        depositId:string,
+        asset:string,
+        available:string,
+        locked:string
+    };
+};
 export type EngineResponse =
     | CreateOrderResponse
     | CancelOrderResponse
@@ -157,4 +189,5 @@ export type EngineResponse =
     | GetUserBalanceResponse
     | GetOpenOrdersResponse
     | GetTradesResponse
+    | DepositResponse
     | EngineErrorResponse;

@@ -1,8 +1,10 @@
-import { Router } from "express";
-import {getBalanceSchema,addBalanceSchema,parseQuantity} from "@repo/common"
+import {  Router } from "express";
+import {getBalanceSchema,addBalanceSchema,parseQuantity , EngineMessageType, ORDER_ENGINE_STREAM_CONFIGS, type GetUserBalanceMessage} from "@repo/common"
+import { RedisManager } from "@repo/redis";
 const balanceRouter = Router();
+const redisManager = RedisManager.getInstance()
 
-balanceRouter.get("/balance",(req,res)=>{
+balanceRouter.get("/balance",async(req,res)=>{
     const result = getBalanceSchema.safeParse(req.query);
     if(!result.success){
         return res.status(400).json({
@@ -11,18 +13,48 @@ balanceRouter.get("/balance",(req,res)=>{
         })
     }
     const clientId = crypto.randomUUID();
-    const message={
-        type:"get_user_balance",
+    const message:GetUserBalanceMessage={
+        type:EngineMessageType.GET_USER_BALANCE,
         clientId,
         data:{
             userId:"test-case1",
-            assest:result.data.asset
+            // assest:result.data.asset
         }
     }
-    return res.status(200).json({
-        success:true,
-        data:message
+    try {
+        const response = await redisManager.waitForData(ORDER_ENGINE_STREAM_CONFIGS.stream ,message)
+        if(!response.ok){
+            return res.status(400).json({
+                success:false,
+                error:response.error
+            })
+        }
+        return res.status(200).json({
+            success:true,
+            data:response.data
+        })
+    } catch (error) {
+        console.error("Get balance error:", error);
+       if (
+        error instanceof Error &&
+        error.message === "Engine response timeout"
+    ) {
+        return res.status(504).json({
+            success: false,
+            error: "Engine response timeout",
+            
+        });
+    }
+    return res.status(503).json({
+        success: false,
+        error: "Engine communication failed",
+        
     })
+    }
+    // return res.status(200).json({
+    //     success:true,
+    //     data:message
+    // })
 })
 
 balanceRouter.post("/balance",(req,res)=>{
